@@ -600,6 +600,34 @@ class TransactionsWebTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 404 if params.get("account_id") == "999999" else 422, response.text[:600])
                 self.assertNotIn("Filter fixture positive", response.text)
 
+    async def test_filtered_totals_are_currency_safe_and_not_page_limited(self):
+        await self.add_transactions([
+            {"description": "Totals fixture expense", "amount": Decimal("-12.50")},
+            {"description": "Totals fixture income", "amount": Decimal("4.00")},
+            {"description": "Totals fixture excluded", "amount": Decimal("-2.00"),
+             "excluded_from_summary": True},
+            {"description": "Totals fixture top-up", "amount": Decimal("-5.00"),
+             "transaction_kind": "topup"},
+            {"description": "Totals fixture dollars", "amount": Decimal("-3.00"),
+             "currency": "USD"},
+        ])
+
+        response = await self.client.get(
+            "/transactions", params={"q": "Totals fixture"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        for label in ("Money in", "Money out", "Turnover", "Net spending"):
+            self.assertIn(f">{label}<", response.text)
+        for amount in ("4.00 AED", "19.50 AED", "10.50 AED", "8.50 AED", "3.00 USD"):
+            self.assertIn(amount, response.text)
+        self.assertNotIn("Filtered totals</h2>", response.text)
+        self.assertNotIn(">AED</h3>", response.text)
+        self.assertLess(
+            response.text.index('aria-label="Filtered totals in AED"'),
+            response.text.index('id="transaction-result-count"'),
+        )
+
     async def test_summary_exclusion_action_badge_and_filters(self):
         transaction = self.data["transaction"]
         path = f"/transactions/{transaction}/summary-exclusion"

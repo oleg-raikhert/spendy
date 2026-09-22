@@ -105,6 +105,11 @@ bounds. The UI interprets calendar dates in each card's effective timezone (card
 override, then account timezone), converts their full-day bounds to UTC, and uses an
 exclusive next-day bound. Results order by that effective date
 descending, nulls last, then ID descending, with no creation-date fallback.
+The transaction-page summary applies the same filters to the complete result set and
+groups amounts by currency. Money in is the positive sum, money out is the absolute
+negative sum. As on the Dashboard, turnover negates the signed purchase/refund total,
+while net spending also excludes records marked `excluded_from_summary` before
+negating that signed total.
 
 Transaction, payload and observation lists return `(items, total)` with limit/offset pagination.
 Transaction reads eagerly load card/account data. Link counts use grouped queries.

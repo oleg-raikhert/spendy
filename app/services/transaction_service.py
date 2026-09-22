@@ -2,6 +2,7 @@
 
 Writes commit here. They never ingest sources, match records, or retrieve FX rates.
 """
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -30,6 +31,15 @@ from app.utils.matching import generate_fingerprint, normalize_merchant
 REFERENCE_BATCH_SIZE = 500
 _amount_adapter = TypeAdapter(Amount)
 _rate_adapter = TypeAdapter(ExchangeRate)
+
+
+@dataclass(frozen=True)
+class TransactionCurrencySummary:
+    currency: str
+    money_in: Decimal
+    money_out: Decimal
+    turnover: Decimal
+    net_spending: Decimal
 
 
 def _validate_page(limit: int, offset: int) -> None:
@@ -321,6 +331,57 @@ async def get_transactions(
         .offset(offset)
     )
     return list(result.scalars().all()), total
+
+
+async def get_transaction_summary(
+    context: WorkspaceContext,
+    db: AsyncSession,
+    **filters,
+) -> tuple[TransactionCurrencySummary, ...]:
+    """Summarize the complete filtered result set, independently of pagination.
+
+    Money in/out include every matching transaction. Turnover and net spending
+    follow the Dashboard rules: only purchases/refunds contribute, and net
+    spending additionally ignores excluded transactions. Different currencies
+    are never combined.
+    """
+    offset = 0
+    totals: dict[str, dict[str, Decimal]] = {}
+    while True:
+        records, total = await get_transactions(
+            context, db, **filters, limit=1000, offset=offset,
+        )
+        for transaction in records:
+            amounts = totals.setdefault(
+                transaction.currency,
+                {
+                    "money_in": Decimal(0),
+                    "money_out": Decimal(0),
+                    "turnover": Decimal(0),
+                    "net_spending": Decimal(0),
+                },
+            )
+            if transaction.amount > 0:
+                amounts["money_in"] += transaction.amount
+            elif transaction.amount < 0:
+                amounts["money_out"] -= transaction.amount
+            if transaction.transaction_kind in {"purchase", "refund"}:
+                amounts["turnover"] -= transaction.amount
+                if not transaction.excluded_from_summary:
+                    amounts["net_spending"] -= transaction.amount
+        offset += len(records)
+        if offset >= total or not records:
+            break
+    return tuple(
+        TransactionCurrencySummary(
+            currency=currency,
+            money_in=amounts["money_in"],
+            money_out=amounts["money_out"],
+            turnover=amounts["turnover"],
+            net_spending=amounts["net_spending"],
+        )
+        for currency, amounts in sorted(totals.items())
+    )
 
 
 async def update_transaction(

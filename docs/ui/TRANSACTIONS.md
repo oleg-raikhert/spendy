@@ -25,7 +25,12 @@ Interface labels are English; user content retains its language.
 ## Transaction list
 
 `Transactions` in navigation opens `/transactions`. The page contains `Add transaction`,
-filters, the matching count, results, and pagination. No combined monetary total is shown.
+filters, per-currency totals, the matching count, results, and pagination. The totals sit
+between the filters and results and cover the complete filtered result set, not only the
+current page. **Money in** sums positive amounts, **Money out** shows the absolute sum of
+negative amounts. As on the Dashboard, **Turnover** negates the signed purchase/refund
+total, while **Net spending** also omits transactions marked `excluded_from_summary`.
+Currencies are never combined.
 
 At 1024 px and wider, a table shows **Date**, **Description**, **Card**, and **Amount**.
 Date identifies `Posted` or `Transaction date`; description includes type and optional

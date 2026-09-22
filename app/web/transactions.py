@@ -155,7 +155,7 @@ async def transaction_list(context: Annotated[WorkspaceContext, Depends(get_web_
     values.update(dict(request.query_params))
     errors = {}
     parsed = None
-    records, total, counts = [], 0, {}
+    records, total, counts, summaries = [], 0, {}, ()
     try:
         refs = await transaction_service.get_transaction_references(context, db)
         try:
@@ -168,6 +168,9 @@ async def transaction_list(context: Annotated[WorkspaceContext, Depends(get_web_
                 records, total = await transaction_service.get_transactions(context, db, **parsed.service_args(), limit=50, offset=(parsed.page - 1) * 50)
                 if not is_htmx(request):
                     return navigate(request, parsed.url())
+            summaries = await transaction_service.get_transaction_summary(
+                context, db, **parsed.service_args(),
+            )
             counts = await transaction_service.get_source_counts(context, db, [record.id for record in records])
             if request.query_params.get("period") == "month" and not is_htmx(request):
                 return navigate(request, parsed.url())
@@ -184,6 +187,7 @@ async def transaction_list(context: Annotated[WorkspaceContext, Depends(get_web_
             + bool(values.get("excluded_from_summary"))
         )
         view_context = {**refs, "filters": values, "transactions": records, "total": total, "source_counts": counts,
+                   "transaction_summaries": summaries,
                    "page": current_page, "pages": max(1, (total + 49) // 50), "start": (current_page - 1) * 50 + 1 if total else 0,
                    "end": min(current_page * 50, total), "previous_url": parsed.url(current_page - 1) if parsed and current_page > 1 else None,
                    "next_url": parsed.url(current_page + 1) if parsed and current_page * 50 < total else None,

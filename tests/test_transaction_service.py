@@ -259,6 +259,37 @@ class TransactionServiceTests(unittest.IsolatedAsyncioTestCase):
             await service.set_transaction_summary_exclusion(CONTEXT, self.db, 9999, True)
         )
 
+    async def test_filtered_currency_summary_uses_all_rows_and_summary_membership(self):
+        await self.record(description="Summary fixture out", amount=Decimal("-12.50"), currency="AED")
+        await self.record(description="Summary fixture in", amount=Decimal("4.00"), currency="AED")
+        await self.record(
+            description="Summary fixture excluded", amount=Decimal("-2.00"),
+            currency="AED", excluded_from_summary=True,
+        )
+        await self.record(
+            description="Summary fixture top-up", amount=Decimal("-5.00"),
+            currency="AED", transaction_kind="topup",
+        )
+        await self.record(description="Summary fixture dollars", amount=Decimal("-3.00"), currency="USD")
+
+        summaries = await service.get_transaction_summary(
+            CONTEXT, self.db, q="Summary fixture",
+        )
+
+        self.assertEqual(
+            summaries,
+            (
+                service.TransactionCurrencySummary(
+                    "AED", Decimal("4.00"), Decimal("19.50"),
+                    Decimal("10.50"), Decimal("8.50"),
+                ),
+                service.TransactionCurrencySummary(
+                    "USD", Decimal("0"), Decimal("3.00"),
+                    Decimal("3.00"), Decimal("3.00"),
+                ),
+            ),
+        )
+
     async def test_invalid_query_combinations(self):
         invalid = [
             {"account_id": 9999}, {"card_id": 9999},
